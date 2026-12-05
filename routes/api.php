@@ -1,32 +1,37 @@
 <?php
 
-use App\Http\Controllers\TicketController as ticket;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Auth\AuthController;
-use App\Http\Controllers\Api\TicketController;
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\CustomerController;
-/*
-|--------------------------------------------------------------------------
-| API Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider and all of them will
-| be assigned to the "api" middleware group. Make something great!
-|
-*/
+use App\Http\Controllers\Api\TicketController;
+use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
-    return $request->user();
+Route::get('/health', fn () => response()->json([
+    'status' => 'ok',
+    'service' => 'ticket-api',
+    'timestamp' => now()->toIso8601String(),
+]));
+
+Route::prefix('v1')->group(function () {
+    Route::prefix('auth')->middleware('throttle:auth')->group(function () {
+        Route::post('/register', [AuthController::class, 'register']);
+        Route::post('/login', [AuthController::class, 'login']);
+    });
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::prefix('auth')->group(function () {
+            Route::get('/me', [AuthController::class, 'me']);
+            Route::post('/logout', [AuthController::class, 'logout']);
+        });
+
+        Route::get('/tickets', [TicketController::class, 'index']);
+        Route::post('/tickets', [TicketController::class, 'store'])->middleware('throttle:ai');
+        Route::get('/tickets/{ticket}', [TicketController::class, 'show']);
+        Route::patch('/tickets/{ticket}', [TicketController::class, 'update']);
+        Route::post('/tickets/{ticket}/respond', [TicketController::class, 'respond']);
+        Route::delete('/tickets/{ticket}', [TicketController::class, 'destroy']);
+
+        Route::get('/customers', [CustomerController::class, 'index']);
+        Route::get('/contacts', [ContactController::class, 'index']);
+    });
 });
-
-Route::post('/tickets', [TicketController::class, 'receiveTicket']);
-Route::post('/tickets/respond', [TicketController::class, 'respond']);
-Route::get('/contacts', [ContactController::class, 'index']);
-Route::get('/customers', [CustomerController::class, 'index']);
-
-
- 

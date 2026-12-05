@@ -6,25 +6,25 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('tickets', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('customer_id');
+            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
+            $table->unsignedBigInteger('customer_id')->index();
             $table->string('subject');
             $table->text('description');
+            $table->text('instruction')->nullable();
             $table->text('ai_response');
-            $table->datetime('time');
+            $table->string('status', 20)->default('open')->index();
+            $table->string('priority', 20)->default('medium')->index();
+            $table->unsignedTinyInteger('rating')->nullable()->index();
+            $table->timestamp('time')->useCurrent();
+            $table->timestamp('resolved_at')->nullable();
             $table->timestamps();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('tickets');

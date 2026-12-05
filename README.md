@@ -1,66 +1,84 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# TicketApi — SOLID AI Support Ticket REST API (Laravel 12)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A production-oriented, security-hardened **Laravel 12 REST API** for managing customer support tickets with **AI-assisted automated resolution**, similarity-based knowledge reuse, Sanctum token authentication, HMAC-signed webhooks, and Redis caching.
 
-## About Laravel
+Paired frontend SPA: [**TicketApiVue**](https://github.com/LKiraAhmed/TicketApiVue) (Vue 3 Composition API + Vite + Docker).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Architecture & SOLID Design
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```text
+app/
+├── Contracts/                 # DIP & ISP: Interfaces for Repository, AI Responder & Webhook Dispatcher
+├── Repositories/              # SRP: EloquentTicketRepository (all persistence & similarity queries)
+├── Services/                  # SRP & OCP: TicketService, OpenAiResponderService, HttpWebhookDispatcherService, AuthService
+├── Policies/                  # Authorization: TicketPolicy (strict owner/admin IDOR protection)
+├── Http/
+│   ├── Controllers/Api/       # Thin controllers delegating to services & returning API Resources
+│   ├── Requests/              # Strict FormRequest input validation
+│   ├── Resources/             # Versioned JSON transformers (no raw model exposure)
+│   └── Middleware/            # SecurityHeaders middleware
+```
 
-## Learning Laravel
+- **Single Responsibility (SRP):** Controllers stay thin; validation lives in `FormRequest` classes, serialization in `JsonResource` classes, data access in `EloquentTicketRepository`, and business orchestration in `TicketService`.
+- **Open/Closed & Dependency Inversion (OCP / DIP):** `TicketService` depends strictly on `TicketRepositoryInterface`, `AiResponderInterface`, and `TicketWebhookDispatcherInterface` bound in `AppServiceProvider`, allowing effortless provider swaps and unit testing with mocks.
+- **Smart Knowledge Reuse:** Before invoking OpenAI, `TicketService` checks for previously resolved tickets with high customer ratings (`>= 4/5`) and caches AI responses by SHA-256 normalized prompt keys.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+---
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## Security Highlights
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- **Laravel Sanctum 4** Bearer token authentication protecting all ticket, customer, and contact routes.
+- **IDOR Protection:** `TicketPolicy` enforces strict resource ownership on `show`, `update`, `respond`, and `destroy`.
+- **Tiered Rate Limiting:** Dedicated limiters for `auth` (`10/min`), `ai` (`20/min`), and general `api` (`60/min`).
+- **HTTP Security Headers:** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-XSS-Protection`, and conditional `HSTS`.
+- **Signed Outbound Webhooks:** Optional HMAC-SHA256 `X-Webhook-Signature` header when `TICKET_WEBHOOK_SECRET` is set.
+- **Strict CORS:** Explicit origin allow-list driven by `CORS_ALLOWED_ORIGINS`.
 
-## Laravel Sponsors
+---
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+## API Endpoints (`/api`)
 
-### Premium Partners
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/health` | Public | Service health check |
+| `POST` | `/api/v1/auth/register` | Public (throttled) | Register agent account & issue Sanctum token |
+| `POST` | `/api/v1/auth/login` | Public (throttled) | Authenticate & issue Sanctum token |
+| `GET` | `/api/v1/auth/me` | Sanctum | Fetch authenticated user profile |
+| `POST` | `/api/v1/auth/logout` | Sanctum | Revoke current access token |
+| `GET` | `/api/v1/tickets` | Sanctum | Paginated tickets with `status`, `priority`, `customer_id`, `search` filters |
+| `POST` | `/api/v1/tickets` | Sanctum (AI throttled) | Create ticket & generate/reuse AI resolution |
+| `GET` | `/api/v1/tickets/{ticket}` | Sanctum + Policy | View single ticket |
+| `PATCH` | `/api/v1/tickets/{ticket}` | Sanctum + Policy | Update status, priority, rating, or details |
+| `POST` | `/api/v1/tickets/{ticket}/respond` | Sanctum + Policy | Send response & dispatch signed webhook |
+| `DELETE` | `/api/v1/tickets/{ticket}` | Sanctum + Policy | Delete ticket |
+| `GET` | `/api/v1/customers` | Sanctum | Paginated customers directory |
+| `GET` | `/api/v1/contacts` | Sanctum | Paginated customer contacts directory |
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+---
 
-## Contributing
+## Getting Started
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### Local Setup
+```bash
+git clone https://github.com/LKiraAhmed/TicketApi.git
+cd TicketApi
+composer install
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate
+php artisan serve
+```
 
-## Code of Conduct
+### Docker
+```bash
+docker compose up --build
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+### Run Tests & Code Style Check
+```bash
+php artisan test
+./vendor/bin/pint --test
+```
